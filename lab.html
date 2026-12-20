@@ -42,7 +42,9 @@ function open(key, simId){
   main.replaceChildren(
     el('p', {class:'lesson'}, key === 'lab' ? 'Open workbench' : key + ' ' + TITLES[key]),
     sims.length > 1 ? el('p', {class:'sub'}, 'Simulations for this lesson: ', ...sims.map((s,i) => [i ? ' · ' : '', el('a', {href:'#', onclick:ev=>{ev.preventDefault(); open(key, s);}}, CL.SIMS[s].title)])) : el('p', {class:'sub'}, CL.SIMS[id].kind === 'widget' ? 'Interactive widget' : 'Your changes are saved in this browser. "Start over" resets the circuit.'),
+    CL.LESSON_FIGS && CL.LESSON_FIGS[key] ? el('div', {id:'fig'}) : '',
     el('div', {id:'host'}));
+  if (CL.LESSON_FIGS && CL.LESSON_FIGS[key]) CL.mountFigure(document.getElementById('fig'), CL.LESSON_FIGS[key]);
   CL.mountSim(document.getElementById('host'), id, {scope: key === 'lab' ? 'lab' : null});
   window.scrollTo(0, 0);
 }

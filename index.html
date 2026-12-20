@@ -191,10 +191,11 @@ function h(tag, attrs, ...kids){
 const $root = document.getElementById('root');
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g,()=>(Math.random()*16|0).toString(16)));
 const shortId = () => 'b' + Math.random().toString(36).slice(2,9);
-const isQ = b => b.type !== 'text' && b.type !== 'sim';
+const isQ = b => b.type !== 'text' && b.type !== 'sim' && b.type !== 'figure';
 const CLab = window.CircuitLab || null;
 /* Circuit Lab mounts: a simulation, or a circuit-building answer */
 function simBox(b, scope){ const host=h('div',{}); if (!CLab) return h('p',{class:'muted'},'The simulator did not load. Refresh the page.'); CLab.mountSim(host, b.sim||'sandbox', {scope}); return host; }
+function figBox(b){ const host=h('div',{}); if (!CLab||!CLab.mountFigure) return h('p',{class:'muted'},'The diagram did not load. Refresh the page.'); CLab.mountFigure(host, b.fig||'ipo', b.caption||''); return host; }
 function circuitBox(value, starter, onChange, readOnly){ const host=h('div',{}); if (!CLab) return h('p',{class:'muted'},'The simulator did not load. Refresh the page.');
   CLab.mount(host,{value: value || CLab.starter(starter||'board'), onChange, readOnly, title: readOnly ? 'Circuit (read only)' : 'Your circuit'}); return host; }
 const entryPts = e => (e.blocks||[]).filter(isQ).reduce((s,b)=>s+(Number(b.points)||0),0);
@@ -460,6 +461,7 @@ function entryView(){
   const grade=id=>d.grades.find(g=>g.entry_id===e.id&&g.block_id===id);
   const blocks=e.blocks.map(b=>{
     if (b.type==='text') return h('div',{class:'q'}, md(b.body));
+    if (b.type==='figure') return h('div',{class:'q fig'}, b.prompt?h('div',{class:'prompt'},h('span',{class:'p'},b.prompt)):null, figBox(b));
     if (b.type==='sim') return h('div',{class:'q'}, b.prompt?h('div',{class:'prompt'},h('span',{class:'p'},b.prompt)):null, simBox(b, (S.code||'')+'_'+e.id+'_'+b.id));
     const g=grade(b.id); let body;
     if (b.type==='short') body=h('textarea',{disabled:locked,value:val(b.id)||'','aria-label':b.prompt,oninput:ev=>queueSave(e.id,b.id,ev.target.value)});
@@ -594,7 +596,7 @@ function tContent(){
 }
 async function moveEntry(i,dir){ await guard(async()=>{ const list=S.t.entries.slice(); const [x]=list.splice(i,1); list.splice(i+dir,0,x);
   await Promise.all(list.map((e,n)=>e.position===n?null:api.update('entries',{id:e.id},{position:n}))); await teacherLoad(); render(); }); }
-const BLOCKS = {text:'Reading or instructions',short:'Written response',mc:'Multiple choice',code:'Code',table:'Data table',photo:'Photo of build',sim:'Simulation (not graded)',circuit:'Build a circuit (graded)'};
+const BLOCKS = {text:'Reading or instructions',short:'Written response',mc:'Multiple choice',code:'Code',table:'Data table',photo:'Photo of build',sim:'Simulation (not graded)',figure:'Diagram',circuit:'Build a circuit (graded)'};
 function tEdit(){
   if (!S.draft){ const src=S.t.entries.find(x=>x.id===S.editId);
     S.draft = src ? JSON.parse(JSON.stringify(src)) : {id:uid(),unit:(S.t.entries.slice(-1)[0]||{}).unit||'',kind:'lesson',title:'',position:S.t.entries.length,published:false,due_date:null,blocks:[],_new:true}; }
@@ -602,6 +604,9 @@ function tEdit(){
   const blockEl=(b,i)=>{ const up=(k,f)=>ev=>{ b[k]=f?f(ev.target.value):ev.target.value; }; let fields;
     const simOpts=(cur,withBlank)=>[...(withBlank?[['blank','Empty workspace'],['board','Board and breadboard only']]:[]),...Object.values(CLab?CLab.SIMS:{}).filter(x=>withBlank?x.kind==='circuit':true).map(x=>[x.id,x.title])].map(([v,l])=>h('option',{value:v,selected:v===cur},l));
     if (b.type==='text') fields=h('label',{class:'f'},'Text (use # for headings, - for bullets, **bold**, ``` for code)',h('textarea',{value:b.body||'',style:'min-height:150px',oninput:up('body')}));
+    else if (b.type==='figure') fields=[h('label',{class:'f'},'Diagram',h('select',{onchange:ev=>{b.fig=ev.target.value;}},[...Object.keys(CLab?CLab.FIGS:{}).map(k=>[k,CLab.figTitle(k)]),...Object.values(CLab?CLab.SIMS:{}).filter(x=>x.kind==='circuit').map(x=>['circuit:'+x.id,CLab.figTitle('circuit:'+x.id)])].map(([v,l])=>h('option',{value:v,selected:v===b.fig},l)))),
+      h('label',{class:'f'},'Caption (optional, replaces the built-in one)',h('input',{type:'text',value:b.caption||'',oninput:up('caption')})),
+      h('label',{class:'f'},'Heading above it (optional)',h('input',{type:'text',value:b.prompt||'',oninput:up('prompt')}))];
     else if (b.type==='sim') fields=[h('label',{class:'f'},'Simulation',h('select',{onchange:ev=>{b.sim=ev.target.value;}},simOpts(b.sim,false))),
       h('label',{class:'f'},'Heading above it (optional)',h('input',{type:'text',value:b.prompt||'',oninput:up('prompt')})),
       h('p',{class:'small muted'},'Not graded. Students can try it as often as they like; their changes stay on their own device. ',h('a',{href:'lab.html#lab',target:'_blank'},'Preview all simulations'))];
@@ -615,7 +620,7 @@ function tEdit(){
     const mv=dir=>{ d.blocks.splice(i,1); d.blocks.splice(i+dir,0,b); render(); };
     return h('div',{class:'blk'}, h('div',{class:'blk-h'}, h('b',{},BLOCKS[b.type]), h('button',{class:'btn ghost sm',disabled:i===0,'aria-label':'Move block up',onclick:()=>mv(-1)},'↑'), h('button',{class:'btn ghost sm',disabled:i===d.blocks.length-1,'aria-label':'Move block down',onclick:()=>mv(1)},'↓'),
       h('button',{class:'btn warn sm',onclick:()=>{ if(confirm('Remove this block? Answers students already gave to it will no longer show.')){ d.blocks.splice(i,1); render(); } }},'Remove')), fields); };
-  const add=type=>{ const b={id:shortId(),type}; if(type==='sim'){ b.sim='sandbox'; d.blocks.push(b); render(); return; } if(type==='circuit') b.starter='board'; if(type==='text') b.body=''; else { b.prompt=''; b.points=type==='mc'?1:2; } if(type==='mc'){b.options=[];b.answer=0;} if(type==='table'){b.columns=['Trial','Measurement'];b.rows=3;} d.blocks.push(b); render(); };
+  const add=type=>{ const b={id:shortId(),type}; if(type==='sim'){ b.sim='sandbox'; d.blocks.push(b); render(); return; } if(type==='figure'){ b.fig='ipo'; d.blocks.push(b); render(); return; } if(type==='circuit') b.starter='board'; if(type==='text') b.body=''; else { b.prompt=''; b.points=type==='mc'?1:2; } if(type==='mc'){b.options=[];b.answer=0;} if(type==='table'){b.columns=['Trial','Measurement'];b.rows=3;} d.blocks.push(b); render(); };
   const save=async()=>guard(async()=>{ if(!d.title.trim()) throw new Error('Give this entry a title before saving.');
     for (const b of d.blocks){ if (b.type==='mc' && (b.options||[]).length<2) throw new Error('Each multiple choice question needs at least two choices.'); if (isQ(b) && !String(b.prompt||'').trim()) throw new Error('Each question needs its question text.'); }
     const row={id:d.id,unit:d.unit.trim(),kind:d.kind,title:d.title.trim(),position:d.position,published:!!d.published,due_date:d.due_date||null,blocks:d.blocks,updated_at:new Date().toISOString()};

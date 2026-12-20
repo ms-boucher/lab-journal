@@ -79,6 +79,7 @@ function breadboardSvg() {
   return bbArt;
 }
 
+CL.breadboardSvg = breadboardSvg;
 const CATS = ['Power', 'Basics', 'Inputs', 'Outputs', 'Tools'];
 let audio = null;
 let mutedAll = false;
