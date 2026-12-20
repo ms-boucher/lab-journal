@@ -164,6 +164,38 @@ table.list th{font-size:.85rem;color:var(--muted)}
   .codecard .c{font-family:var(--mono);font-size:1.3rem;font-weight:600}
 }
 @media (prefers-reduced-motion:no-preference){ .item,.btn{transition:background-color .12s} }
+
+/* phones and iPads */
+button,summary,a,label{touch-action:manipulation}
+@media (max-width:720px){
+  main{padding:16px 10px 60px}
+  .sheet{padding:14px}
+  .bar-in{padding:8px 12px 0;gap:4px 12px}
+  .who{margin-left:0}
+  .tabs{flex-wrap:wrap;gap:4px;padding-bottom:8px;overflow:visible}
+  .tabs button{border-radius:6px;padding:8px 12px}
+  .item{flex-wrap:wrap;gap:4px 10px}
+  .item .t{flex-basis:calc(100% - 70px)}
+  .item .kind{width:auto}
+  table.list,.dt{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  table.list th,table.list td{white-space:nowrap}
+  table.list td:first-child{white-space:normal;min-width:170px}
+  table.list .link{text-align:left}
+  .dt td input{min-width:110px}
+  .q .prompt{flex-wrap:wrap}
+}
+@media (pointer:coarse){
+  input,select,textarea,textarea.code{font-size:16px}
+  .btn{min-height:44px}
+  .btn.sm{min-height:38px;padding:6px 12px}
+  .link{padding:8px 0}
+  .who button{padding:8px 0}
+  .opt{padding:10px 8px}
+  .opt input,label.opt input{width:22px;height:22px;flex:none}
+  table.g td button{min-height:40px}
+  summary{padding:8px 0}
+}
+@media (hover:none){ .item:hover,.opt:hover{background:inherit} .btn:hover{background:var(--mask)} .btn.ghost:hover,.btn.warn:hover{background:transparent} }
 </style>
 </head>
 <body>

@@ -825,7 +825,8 @@ const CSS = `
 .cl-top{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px;border-bottom:1.5px solid var(--cl-rule);background:#EEF3E2}
 .cl-top .cl-title{font-weight:800;margin-right:6px}
 .cl button{font:inherit;cursor:pointer;border:1.5px solid var(--cl-mask);background:#fff;color:var(--cl-mask);border-radius:4px;padding:4px 10px;font-weight:700;font-size:.88rem}
-.cl button:hover{background:#E1EAD0}
+.cl button{touch-action:manipulation}
+@media (hover:hover){.cl button:hover{background:#E1EAD0}}
 .cl button.on{background:var(--cl-mask);color:#fff}
 .cl button.go{background:var(--cl-mask);color:#fff}
 .cl button.warnb{border-color:var(--cl-bad);color:var(--cl-bad)}
@@ -839,7 +840,7 @@ const CSS = `
 .cl-pal h4:first-child{margin-left:0}
 .cl-pal button{font-weight:600;font-size:.8rem;padding:3px 7px;border-color:#b9c9a5}
 .cl-stage{overflow:auto;position:relative;background:#fff;touch-action:none}
-.cl-stage svg{display:block;width:100%;height:auto;user-select:none;-webkit-user-select:none}
+.cl-stage svg{display:block;width:100%;height:auto;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .cl-side{border-left:1.5px solid var(--cl-rule);padding:10px;overflow:auto;max-height:520px;font-size:.9rem}
 .cl-side h4{margin:0 0 6px;font-size:1rem}
 .cl-side label{display:block;font-weight:700;font-size:.85rem;margin:8px 0 2px}
@@ -863,6 +864,9 @@ const CSS = `
 .cl-err{color:#ffb4a8}
 .cl-tip{position:absolute;pointer-events:none;background:#15231B;color:#fff;font-size:.78rem;padding:2px 6px;border-radius:3px;white-space:nowrap;transform:translate(10px,-130%);z-index:3}
 .cl g.cl-part.sel{filter:drop-shadow(0 0 3px #f57c00) drop-shadow(0 0 1px #f57c00)}
+/* touch screens (phones, iPads): bigger buttons, 16px text so iOS does not zoom on focus, a scrollable stage */
+@media (pointer:coarse){.cl button{min-height:40px;padding:6px 12px}.cl-pal button{min-height:38px;padding:4px 10px}.cl-seg button{min-width:44px}.cl-code textarea,.cl-side select,.cl-side input,.cl-out .cl-send input{font-size:16px}.cl-stage{max-height:70vh}.cl-tip{transform:translate(-50%,-260%);font-size:.9rem;padding:4px 8px}}
+@media (pointer:coarse) and (max-width:600px){.cl-pal{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch}.cl-pal button{flex:none}}
 @media (max-width:860px){.cl-main{grid-template-columns:1fr}.cl-pal h4{display:none}.cl-side{border-left:0;border-top:1.5px solid var(--cl-rule);max-height:none}.cl-code{grid-template-columns:1fr}.cl-code textarea{border-right:0;border-bottom:1.5px solid var(--cl-rule)}}
 `;
 function injectCss() { if (document.getElementById('cl-css')) return; const s = document.createElement('style'); s.id = 'cl-css'; s.textContent = CSS; document.head.appendChild(s); }
@@ -907,6 +911,7 @@ function mount(host, opts) {
   let mode = d.view;
   let sel = null; // {k:'part'|'wire', id}
   let zoom = 1;
+  const touchUI = !!(global.matchMedia && global.matchMedia('(pointer: coarse)').matches);
   const undo = [];
   let cc = null, dirty = true, res = null;
   const smooth = new Map();
@@ -949,7 +954,7 @@ function mount(host, opts) {
     opts.onReset ? el('button', { class: 'warnb', onclick: ev => twice(ev.target, 'Start over', () => opts.onReset()) }, 'Start over') : null,
     !ro && !opts.onReset ? el('button', { class: 'warnb', onclick: ev => twice(ev.target, 'Clear', clearAll) }, 'Clear') : null);
   /* asks for a second click instead of a browser dialog, which embedded pages may block */
-  function twice(btn, label, fn) { if (btn.dataset.armed) { delete btn.dataset.armed; btn.textContent = label; fn(); return; } btn.dataset.armed = '1'; btn.textContent = 'Click again to ' + label.toLowerCase(); setTimeout(() => { if (btn.dataset.armed) { delete btn.dataset.armed; btn.textContent = label; } }, 3000); }
+  function twice(btn, label, fn) { if (btn.dataset.armed) { delete btn.dataset.armed; btn.textContent = label; fn(); return; } btn.dataset.armed = '1'; btn.textContent = (touchUI ? 'Tap' : 'Click') + ' again to ' + label.toLowerCase(); setTimeout(() => { if (btn.dataset.armed) { delete btn.dataset.armed; btn.textContent = label; } }, 3000); }
   const intro = opts.intro ? el('div', { class: 'cl-intro', html: opts.intro }) : null;
   const main = el('div', { class: 'cl-main' }, svgWrap, side);
   // code area
@@ -1117,7 +1122,8 @@ function mount(host, opts) {
       if (!ro) add(side, el('div', { style: 'margin-top:8px' }, el('button', { class: 'warnb', onclick: () => deleteSel() }, 'Delete wire')));
     } else {
       add(side, el('h4', {}, ro ? 'Circuit' : 'How to build'));
-      if (!ro) add(side, el('div', { style: 'font-size:.84rem' }, el('p', { style: 'margin:0 0 4px' }, 'Add parts from the bin on the left, then drag them into place.'), el('p', { style: 'margin:0 0 4px' }, 'Drag from a hole or a leg to draw a wire.'), el('p', { style: 'margin:0 0 4px' }, 'Click a part to change it. R rotates, Delete removes.'), el('p', { style: 'margin:0' }, 'Point at any hole to see which holes connect to it and its voltage.')));
+      if (!ro) add(side, el('div', { style: 'font-size:.84rem' }, ...(touchUI ? ['Tap a part in the parts bin to add it, then drag it into place.', 'Drag from a hole or a leg to draw a wire, or tap one hole and then another.', 'Tap a part to change it. Use Rotate and Delete at the top.', 'Touch a hole to see which holes connect to it and its voltage.', 'Pinch or use + and − to zoom. Drag an empty spot, or use two fingers, to move around.']
+        : ['Add parts from the bin on the left, then drag them into place.', 'Drag from a hole or a leg to draw a wire.', 'Click a part to change it. R rotates, Delete removes.', 'Point at any hole to see which holes connect to it and its voltage.']).map((t, i, a) => el('p', { style: i === a.length - 1 ? 'margin:0' : 'margin:0 0 4px' }, t))));
     }
     add(side, warnBox = el('div', {}), tasksEl);
     tasksBox = tasksEl; lastWarnKey = ''; lastTaskKey = '';
@@ -1127,7 +1133,28 @@ function mount(host, opts) {
 
   /* ---------- editing actions */
   function setMode(m) { if (m === mode) return; mode = m; d.view = m; sel = null; dirty = true; readCache.clear(); renderSvg(); renderSide(); renderCodeVis(); save(); }
-  function setZoom(k) { zoom = Math.max(1, Math.min(2.5, zoom + k * 0.5)); svg.style.width = (zoom * 100) + '%'; }
+  /* zoom keeps the point at (cx, cy) on screen in place; the middle of the stage when no point is given */
+  function zoomTo(z, cx, cy) {
+    z = Math.max(1, Math.min(4, z)); if (Math.abs(z - zoom) < 0.001) return;
+    const r = svgWrap.getBoundingClientRect();
+    if (cx == null) { cx = r.left + r.width / 2; cy = r.top + Math.min(r.height, global.innerHeight || r.height) / 2; }
+    const ox = cx - r.left + svgWrap.scrollLeft, oy = cy - r.top + svgWrap.scrollTop, k = z / zoom;
+    zoom = z; svg.style.width = (zoom * 100) + '%';
+    svgWrap.scrollLeft = ox * k - (cx - r.left); svgWrap.scrollTop = oy * k - (cy - r.top);
+  }
+  function setZoom(k) { zoomTo(Math.round((zoom + k * 0.5) * 2) / 2); }
+  /* on a touch screen, start zoomed in far enough that breadboard holes are about 12px apart */
+  if (touchUI && global.ResizeObserver) { const ro0 = new ResizeObserver(() => { const w = svgWrap.clientWidth; if (!w) return; ro0.disconnect(); if (zoom === 1) { const z = Math.min(3, Math.ceil((W * 12 / w) * 2) / 2); if (z > 1) { zoom = z; svg.style.width = (zoom * 100) + '%'; scrollToParts(); } } }); ro0.observe(svgWrap); }
+  function scrollToParts() {
+    let x0 = W, y0 = H; for (const p of sheet().parts) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); } for (const w of sheet().wires) { x0 = Math.min(x0, w.x1, w.x2); y0 = Math.min(y0, w.y1, w.y2); }
+    if (x0 === W) return; const k = svg.clientWidth / (W * U); svgWrap.scrollLeft = Math.max(0, (x0 - 3) * U * k); svgWrap.scrollTop = Math.max(0, (y0 - 3) * U * k);
+  }
+  /* scrolls the stage so grid point (x, y) is visible, e.g. after adding a part while zoomed in */
+  function reveal(x, y) {
+    const k = svg.clientWidth / (W * U); if (!k) return; const px = x * U * k, py = y * U * k, m = 60;
+    if (px < svgWrap.scrollLeft + m || px > svgWrap.scrollLeft + svgWrap.clientWidth - m) svgWrap.scrollLeft = px - svgWrap.clientWidth / 2;
+    if (py < svgWrap.scrollTop + m || py > svgWrap.scrollTop + svgWrap.clientHeight - m) svgWrap.scrollTop = py - svgWrap.clientHeight / 2;
+  }
   function doUndo() { const s = undo.pop(); if (!s) return; const keepView = mode; d = CL.normalize(JSON.parse(s)); d.view = keepView; d.code = codeTa.value; sel = null; commit(); }
   function clearAll() { snapshot(); d[mode] = { parts: [], wires: [] }; sel = null; commit(); }
   function rotateSel() { if (ro || !sel || sel.k !== 'part') return; const p = sheet().parts.find(x => x.id === sel.id); if (!p) return; snapshot(); p.r = ((p.r || 0) + 1) % 4; commit(); }
@@ -1143,7 +1170,7 @@ function mount(host, opts) {
     if (!spot) spot = { x: 4, y: 8 };
     snapshot();
     const p = { id: CL.uid(), t, x: spot.x, y: spot.y, r: 0, p: JSON.parse(JSON.stringify(def.props)) };
-    sheet().parts.push(p); sel = { k: 'part', id: p.id }; commit();
+    sheet().parts.push(p); sel = { k: 'part', id: p.id }; commit(); reveal(p.x, p.y);
   }
   function press(p, on) { if (!!p.pressed === on) return; p.pressed = on; lastBtn = { t: Date.now(), id: p.id }; dirty = true; readCache.clear(); renderPartOnly(p); }
 
@@ -1155,7 +1182,30 @@ function mount(host, opts) {
   function segDist(px, py, a, b) { const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy; let t = l ? ((px - a[0]) * dx + (py - a[1]) * dy) / l : 0; t = Math.max(0, Math.min(1, t)); return Math.hypot(px - a[0] - t * dx, py - a[1] - t * dy); }
   function connectable(x, y) { return (mode === 'bb' && HOLE_AT.has(x + ',' + y)) || !!pinAt(x, y) || !!wireEndAt(x, y) || (mode === 'sch' && !!onWireSeg(x, y)); }
   let drag = null;
+  /* touch: one finger edits; a second finger cancels that edit and pans or pinch-zooms instead */
+  const touches = new Map();
+  function cancelDrag() {
+    const dr = drag; drag = null; if (!dr) return;
+    const restore = s => { const keepView = mode; d = CL.normalize(JSON.parse(s)); d.view = keepView; d.code = codeTa.value; sel = null; dirty = true; readCache.clear(); renderSvg(); renderSide(); };
+    if (dr.k === 'press') press(dr.p, false);
+    else if (dr.k === 'knob') save();
+    else if (dr.k === 'wire') setOverlay('');
+    else if (dr.k === 'wend') { const s = undo.pop(); if (dr.moved && s) restore(s); }
+    else if (dr.k === 'part' && dr.moved) restore(dr.snap);
+  }
+  function pinchState() { const [a, b] = [...touches.values()]; return { cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2, dist: Math.hypot(a.x - b.x, a.y - b.y) || 1 }; }
   svg.addEventListener('pointerdown', ev => {
+    if (ev.pointerType === 'touch') {
+      touches.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      if (touches.size === 2) { cancelDrag(); pendingWire = null; setOverlay(''); tip.hidden = true; drag = { k: 'pinch', z0: zoom, ...pinchState(), pid: null }; try { svg.setPointerCapture(ev.pointerId); } catch (_) { } return; }
+      if (touches.size > 2) return;
+    }
+    if (drag && drag.pid !== ev.pointerId) return;
+    onDown(ev);
+    if (drag) drag.pid = ev.pointerId;
+    if (ev.pointerType === 'touch' && drag && drag.k === 'wire') hover(gpt(ev), true);
+  });
+  function onDown(ev) {
     if (ev.button > 0) return;
     const g = gpt(ev); const near = Math.abs(g.fx - g.x) < 0.42 && Math.abs(g.fy - g.y) < 0.42;
     const actEl = ev.target.closest && ev.target.closest('[data-act]'); const partEl = ev.target.closest && ev.target.closest('g.cl-part');
@@ -1170,18 +1220,28 @@ function mount(host, opts) {
     if (ro) return;
     svg.setPointerCapture(ev.pointerId);
     if (sel && sel.k === 'wire' && near) { const w = sheet().wires.find(x => x.id === sel.id); if (w && ((w.x1 === g.x && w.y1 === g.y) || (w.x2 === g.x && w.y2 === g.y))) { snapshot(); drag = { k: 'wend', w, end: w.x1 === g.x && w.y1 === g.y ? 1 : 2, moved: false }; return; } }
+    if (pendingWire && near && connectable(g.x, g.y)) { const pw = pendingWire; pendingWire = null; if (pw.x === g.x && pw.y === g.y) setOverlay(''); else finishWire(pw, g.x, g.y); drag = { k: 'none' }; return; }
     if (near && connectable(g.x, g.y) && !(partEl && !pinAt(g.x, g.y) && !HOLE_AT.has(g.x + ',' + g.y))) { drag = { k: 'wire', x: g.x, y: g.y, ex: g.x, ey: g.y }; return; }
     if (partEl) { const p = sheet().parts.find(x => x.id === partEl.dataset.pid); if (p) { sel = { k: 'part', id: p.id }; const ends = []; for (const pin of PARTS[p.t].pins[mode]) { const q = CL.pinPos(p, pin); for (const w of sheet().wires) { if (w.x1 === q.x && w.y1 === q.y) ends.push([w, 1]); if (w.x2 === q.x && w.y2 === q.y) ends.push([w, 2]); } }
       drag = { k: 'part', p, sx: g.fx, sy: g.fy, ox: p.x, oy: p.y, ends, moved: false, snap: JSON.stringify(CL.serialize(d)) }; renderSvg(); renderSide(); return; } }
     const w = onWireSeg(g.fx, g.fy); if (w) { sel = { k: 'wire', id: w.id }; drag = { k: 'none' }; renderSvg(); renderSide(); return; }
     if (pendingWire) { finishWire(pendingWire, g.x, g.y); pendingWire = null; drag = { k: 'none' }; return; }
     if (sel) { sel = null; renderSvg(); renderSide(); }
-    drag = { k: 'none' };
-  });
+    /* a finger on an empty spot moves the view: the stage first, then the page once the stage reaches its edge */
+    drag = ev.pointerType === 'touch' ? { k: 'pan', x: ev.clientX, y: ev.clientY } : { k: 'none' };
+  }
   let pendingWire = null;
   svg.addEventListener('pointermove', ev => {
+    if (touches.has(ev.pointerId)) touches.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    if (drag && drag.k === 'pinch') { if (touches.size < 2) return; const st = pinchState();
+      svgWrap.scrollLeft -= st.cx - drag.cx; svgWrap.scrollTop -= st.cy - drag.cy; drag.cx = st.cx; drag.cy = st.cy;
+      zoomTo(drag.z0 * st.dist / drag.dist, st.cx, st.cy); return; }
+    if (drag && drag.pid != null && drag.pid !== ev.pointerId) return;
+    if (drag && drag.k === 'pan') { const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y; drag.x = ev.clientX; drag.y = ev.clientY;
+      const t0 = svgWrap.scrollTop; svgWrap.scrollLeft -= dx; svgWrap.scrollTop -= dy; const left = dy + (svgWrap.scrollTop - t0);
+      if (Math.abs(left) >= 1) global.scrollBy(0, -left); return; }
     const g = gpt(ev);
-    if (!drag) { hover(g); return; }
+    if (!drag) { if (ev.pointerType !== 'touch') hover(g); return; }
     if (drag.k === 'knob') { const p = drag.p; p.p.pos = Math.max(0, Math.min(1, drag.s0 + (drag.sy - ev.clientY) / 120)); dirty = true; readCache.clear(); renderPartOnly(p); if (sel && sel.id === p.id) renderSide(); return; }
     if (drag.k === 'wire') { drag.ex = g.x; drag.ey = g.y; drawTemp(drag.x, drag.y, g.x, g.y); hover(g, true); return; }
     if (drag.k === 'wend') { const w = drag.w; if (drag.end === 1) { w.x1 = g.x; w.y1 = g.y; } else { w.x2 = g.x; w.y2 = g.y; } drag.moved = true; dirty = true; renderSvg(); return; }
@@ -1189,7 +1249,11 @@ function mount(host, opts) {
       if (nx !== p.x || ny !== p.y) { const ddx = nx - p.x, ddy = ny - p.y; p.x = nx; p.y = ny; for (const [w, e] of drag.ends) { if (e === 1) { w.x1 += ddx; w.y1 += ddy; } else { w.x2 += ddx; w.y2 += ddy; } } drag.moved = true; dirty = true; renderSvg(); } }
   });
   const endDrag = ev => {
-    if (!drag) return; const dr = drag; drag = null;
+    touches.delete(ev.pointerId);
+    if (drag && drag.k === 'pinch') { if (!touches.size) drag = null; return; }
+    if (!drag || (drag.pid != null && drag.pid !== ev.pointerId)) return;
+    if (ev.type === 'pointercancel') { cancelDrag(); return; }
+    const dr = drag; drag = null;
     if (dr.k === 'press') press(dr.p, false);
     else if (dr.k === 'knob') save();
     else if (dr.k === 'wire') { setOverlay(''); if (dr.ex !== dr.x || dr.ey !== dr.y) finishWire(dr, dr.ex, dr.ey); else { pendingWire = dr; drawTemp(dr.x, dr.y, dr.x, dr.y); } }
@@ -1197,7 +1261,10 @@ function mount(host, opts) {
     else if (dr.k === 'part') { if (dr.moved) { undo.push(dr.snap); commit(); } }
   };
   svg.addEventListener('pointerup', endDrag); svg.addEventListener('pointercancel', endDrag);
-  svg.addEventListener('pointerleave', () => { tip.hidden = true; if (!drag && !pendingWire) setOverlay(''); });
+  let tipTimer = null;
+  svg.addEventListener('pointerleave', ev => {
+    if (ev.pointerType === 'touch') { clearTimeout(tipTimer); tipTimer = setTimeout(() => { if (!drag) tip.hidden = true; }, 1800); return; }
+    tip.hidden = true; if (!drag && !pendingWire) setOverlay(''); });
   function finishWire(dr, x, y) {
     if (x === dr.x && y === dr.y) { setOverlay(''); return; }
     snapshot(); const w = { id: CL.uid(), x1: dr.x, y1: dr.y, x2: x, y2: y, c: autoColor(dr.x, dr.y, x, y) };

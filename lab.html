@@ -20,7 +20,8 @@ nav .n{font-family:"JetBrains Mono",monospace;font-size:.78rem;opacity:.75;margi
 #sim{min-width:0}
 .lesson{font-family:Archivo,Arial;font-stretch:112%;font-size:1.3rem;font-weight:800;margin:0 0 4px}
 .sub{color:#55665A;margin:0 0 8px;font-size:.92rem}
-@media(max-width:800px){.wrap{grid-template-columns:1fr}nav{position:static;max-height:300px}}
+@media(max-width:800px){.wrap{grid-template-columns:1fr;padding:10px}nav{position:static;max-height:40vh}}
+@media(pointer:coarse){nav button{padding:9px 8px;touch-action:manipulation}}
 </style>
 </head>
 <body>
@@ -33,7 +34,7 @@ const TITLES = {"1.01": "Welcome to Physical Computing", "1.02": "Lab safety and
 const UNITS = {"Unit 1: Circuits and safety": ["1.01", "1.02", "1.03", "1.04", "1.05", "1.06", "1.07", "1.08", "1.09", "1.10", "1.11", "1.12", "1.13", "1.14"], "Unit 2: Coding outputs": ["2.01", "2.02", "2.03", "2.04", "2.05", "2.06", "2.07", "2.08", "2.09", "2.10"], "Unit 3: Inputs and sensors": ["3.01", "3.02", "3.03", "3.04", "3.05", "3.06", "3.07", "3.08", "3.09", "3.10", "3.11", "3.12", "3.13", "3.14", "3.15"], "Unit 4: Motion": ["4.01", "4.02", "4.03", "4.04", "4.05", "4.06", "4.07", "4.08", "4.09", "4.10", "4.11", "4.12", "4.13"], "Unit 5: Displays and data": ["5.01", "5.02", "5.03", "5.04", "5.05", "5.06", "5.07", "5.08", "5.09", "5.10", "5.11", "5.12", "5.13", "5.14"], "Unit 6: Capstone": ["6.01", "6.02", "6.03", "6.04", "6.05", "6.06", "6.07", "6.08", "6.09", "6.10", "6.11", "6.12", "6.13", "6.14", "6.15", "6.16", "6.17"]};
 const CL = window.CircuitLab, el = CL.el;
 const nav = document.getElementById('nav'), main = document.getElementById('sim');
-let current = null;
+let current = null, opened = false;
 function open(key, simId){
   const sims = key === 'lab' ? ['sandbox'] : (CL.LESSON_SIMS[key] || []);
   const id = simId || sims[0];
@@ -44,7 +45,9 @@ function open(key, simId){
     sims.length > 1 ? el('p', {class:'sub'}, 'Simulations for this lesson: ', ...sims.map((s,i) => [i ? ' · ' : '', el('a', {href:'#', onclick:ev=>{ev.preventDefault(); open(key, s);}}, CL.SIMS[s].title)])) : el('p', {class:'sub'}, CL.SIMS[id].kind === 'widget' ? 'Interactive widget' : 'Your changes are saved in this browser. "Start over" resets the circuit.'),
     el('div', {id:'host'}));
   CL.mountSim(document.getElementById('host'), id, {scope: key === 'lab' ? 'lab' : null});
-  window.scrollTo(0, 0);
+  /* on narrow screens the lesson list sits above the simulation, so jump to the simulation */
+  if (opened && matchMedia('(max-width:800px)').matches) main.scrollIntoView(); else window.scrollTo(0, 0);
+  opened = true;
 }
 nav.append(el('button', {'data-key':'lab', onclick:()=>open('lab')}, el('b', {}, 'Open workbench')));
 for (const [u, nums] of Object.entries(UNITS)) {
