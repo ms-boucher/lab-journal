@@ -946,8 +946,10 @@ function mount(host, opts) {
     el('button', { onclick: () => setZoom(-1), 'aria-label': 'Zoom out' }, '−'),
     el('button', { onclick: () => setZoom(1), 'aria-label': 'Zoom in' }, '+'),
     el('button', { onclick: toggleMute, title: 'Sound on or off' }, mutedAll ? 'Sound off' : 'Sound on'),
-    opts.onReset ? el('button', { class: 'warnb', onclick: () => { if (confirm('Start this circuit over? Your changes here will be lost.')) opts.onReset(); } }, 'Start over') : null,
-    !ro && !opts.onReset ? el('button', { class: 'warnb', onclick: clearAll }, 'Clear') : null);
+    opts.onReset ? el('button', { class: 'warnb', onclick: ev => twice(ev.target, 'Start over', () => opts.onReset()) }, 'Start over') : null,
+    !ro && !opts.onReset ? el('button', { class: 'warnb', onclick: ev => twice(ev.target, 'Clear', clearAll) }, 'Clear') : null);
+  /* asks for a second click instead of a browser dialog, which embedded pages may block */
+  function twice(btn, label, fn) { if (btn.dataset.armed) { delete btn.dataset.armed; btn.textContent = label; fn(); return; } btn.dataset.armed = '1'; btn.textContent = 'Click again to ' + label.toLowerCase(); setTimeout(() => { if (btn.dataset.armed) { delete btn.dataset.armed; btn.textContent = label; } }, 3000); }
   const intro = opts.intro ? el('div', { class: 'cl-intro', html: opts.intro }) : null;
   const main = el('div', { class: 'cl-main' }, svgWrap, side);
   // code area
@@ -1127,7 +1129,7 @@ function mount(host, opts) {
   function setMode(m) { if (m === mode) return; mode = m; d.view = m; sel = null; dirty = true; readCache.clear(); renderSvg(); renderSide(); renderCodeVis(); save(); }
   function setZoom(k) { zoom = Math.max(1, Math.min(2.5, zoom + k * 0.5)); svg.style.width = (zoom * 100) + '%'; }
   function doUndo() { const s = undo.pop(); if (!s) return; const keepView = mode; d = CL.normalize(JSON.parse(s)); d.view = keepView; d.code = codeTa.value; sel = null; commit(); }
-  function clearAll() { if (!confirm('Remove every part and wire from this ' + (mode === 'bb' ? 'breadboard' : 'schematic') + '?')) return; snapshot(); d[mode] = { parts: [], wires: [] }; sel = null; commit(); }
+  function clearAll() { snapshot(); d[mode] = { parts: [], wires: [] }; sel = null; commit(); }
   function rotateSel() { if (ro || !sel || sel.k !== 'part') return; const p = sheet().parts.find(x => x.id === sel.id); if (!p) return; snapshot(); p.r = ((p.r || 0) + 1) % 4; commit(); }
   function deleteSel() { if (ro || !sel) return; snapshot(); const s = sheet(); if (sel.k === 'part') s.parts = s.parts.filter(p => p.id !== sel.id); else s.wires = s.wires.filter(w => w.id !== sel.id); sel = null; commit(); }
   function occupied() { const set = new Set(); for (const p of sheet().parts) for (const pin of PARTS[p.t].pins[mode]) { const q = CL.pinPos(p, pin); set.add(q.x + ',' + q.y); } for (const w of sheet().wires) { set.add(w.x1 + ',' + w.y1); set.add(w.x2 + ',' + w.y2); } return set; }
