@@ -354,6 +354,28 @@ async function studentSignIn(raw){
   await guard(async()=>{ S.data = await api.rpc('student_bootstrap',{p_code:code}); S.code=code; LS.set('lj_code',code); S.mode='student'; go('home'); });
 }
 async function reloadStudent(){ S.data = await api.rpc('student_bootstrap',{p_code:S.code}); }
+/* teacher's student view: a local copy of what students see; nothing in it is saved */
+function previewData(withHidden, draft){
+  let ents=S.t.entries.filter(e=>withHidden||e.published);
+  if (draft){ ents=ents.filter(e=>e.id!==draft.id); ents.push(draft); ents.sort((a,b)=>(a.position||0)-(b.position||0)); }
+  return { student:{id:'preview',label:'Student view',section:''}, course:S.t.course,
+    entries:ents.map(e=>({id:e.id,unit:e.unit,kind:e.kind,title:e.title,position:e.position,due_date:e.due_date,hidden:!e.published,
+      blocks:(e.blocks||[]).map(b=>{ const c={...b}; delete c.answer; return c; })})),
+    responses:[], photos:[], submissions:[], grades:[], guides:S.t.guides.filter(g=>g.published) };
+}
+const previewPhotos={};
+function startPreview(o={}){
+  S.preview={hidden:!!o.hidden, draft:o.draft||null, back:o.back||{view:S.view,tabOf:S.tabOf||null}};
+  S.data=previewData(S.preview.hidden, S.preview.draft); S.code='preview'; S.mode='student';
+  go(o.entryId?'entry':'home', o.entryId?{entryId:o.entryId,tabOf:'journal'}:{tabOf:null});
+}
+function endPreview(){ pending.forEach(p=>clearTimeout(p.timer)); pending.clear();
+  const b=S.preview.back; S.preview=null; S.data=null; S.code=null; S.mode='teacher'; go(b.view,{tabOf:b.tabOf}); }
+function previewBar(){ const P=S.preview;
+  return h('div',{class:'note row'}, h('span',{}, h('strong',{},'Student view. '), P.draft?'This is how this entry will look to students, including changes you have not saved yet. ':'This is what students see. ', 'Nothing you type or turn in here is saved.'),
+    h('span',{class:'spacer'}),
+    P.draft?null:h('label',{class:'small'}, h('input',{type:'checkbox',checked:P.hidden,onchange:ev=>{ P.hidden=ev.target.checked; S.data=previewData(P.hidden,null); render(); }}),' Include hidden lessons'),
+    h('button',{class:'btn sm',onclick:endPreview}, P.draft?'Back to editing':'Back to teacher view')); }
 function signOut(){ if (S.mode==='teacher') api.signOut(); LS.del('lj_code'); S.mode='login'; S.data=null; S.t=null; S.code=null; go('home'); }
 
 /* ---------------------------------------------------------------- student */
@@ -370,27 +392,31 @@ function courseHome(c, editable){
 }
 function studentUI(){
   const d=S.data, me=d.student;
-  const who=[ h('span',{}, me.label + (me.section?' ('+me.section+')':'')), h('button',{onclick:signOut},'Sign out') ];
+  const who=S.preview ? [ h('span',{},'Student view'), h('button',{onclick:endPreview},'Back to teacher view') ]
+    : [ h('span',{}, me.label + (me.section?' ('+me.section+')':'')), h('button',{onclick:signOut},'Sign out') ];
   const tabs=[['home','Home'],['journal','Journal'],['lab','Circuit Lab'],['guides','Study guides'],['grades','My progress']];
   let body;
   if (S.view==='lab') body = [ h('div',{class:'row',style:'margin-bottom:8px'}, h('h2',{},'Circuit Lab'), h('span',{class:'spacer'}), h('a',{href:'lab.html',target:'_blank'},'Simulations for every lesson')),
     h('p',{class:'muted'},'A practice workbench. It saves on this device only, so build graded circuits inside your journal entries.'), simBox({sim:'sandbox'}, 'lab_'+(S.code||'')) ];
   else if (S.view==='journal') body = journalList();
   else if (S.view==='entry') body = entryView();
-  else if (S.view==='guides') body = guidesView(d.guides, d.course.title, async g=>{ const f = await api.rpc('student_guide_file',{p_code:S.code,p_guide:g.id}); if (f) download(dataUrlToBlob(f.data), f.name||'study-guide'); });
+  else if (S.view==='guides') body = guidesView(d.guides, d.course.title, async g=>{
+    let f; if (S.preview){ const r=await api.list('guide_files',{eq:{guide_id:g.id}}); f=r[0]?{data:r[0].data,name:g.file_name}:null; }
+    else f = await api.rpc('student_guide_file',{p_code:S.code,p_guide:g.id});
+    if (f) download(dataUrlToBlob(f.data), f.name||'study-guide'); });
   else if (S.view==='grades') body = progressView();
   else { const next = d.entries.find(e=>['new','draft'].includes(statusOf(e.id)));
     body = [ next ? h('div',{class:'sheet row'}, h('div',{}, h('div',{class:'small muted'},'Pick up where you left off'), h('h3',{},next.title)), h('span',{class:'spacer'}),
         h('button',{class:'btn',onclick:()=>go('entry',{entryId:next.id,tabOf:'journal'})}, statusOf(next.id)==='new'?'Start entry':'Continue entry')) : null,
       courseHome(d.course) ]; }
-  return shell(d.course.title||'Lab Journal', who, tabs, body);
+  return shell(d.course.title||'Lab Journal', who, tabs, S.preview?[previewBar(), body]:body);
 }
 function journalList(){
   const d=S.data; if (!d.entries.length) return h('div',{class:'sheet'}, h('h2',{},'No entries yet'), h('p',{},'Your teacher has not posted any lessons or projects. Check back after class.'));
   const units=[]; for (const e of d.entries){ let u=units.find(x=>x.name===e.unit); if(!u){u={name:e.unit,list:[]};units.push(u);} u.list.push(e); }
   return units.map(u=>h('section',{class:'unit'}, h('h2',{},u.name||'Entries'), u.list.map(e=>{ const st=statusOf(e.id);
     return h('button',{class:'item',onclick:()=>go('entry',{entryId:e.id,tabOf:'journal'})},
-      h('span',{class:'kind'},KIND[e.kind]), h('span',{class:'t'},e.title),
+      h('span',{class:'kind'},KIND[e.kind]), h('span',{class:'t'},e.title), e.hidden?h('span',{class:'small muted'},'(hidden from students)'):null,
       e.due_date?h('span',{class:'small muted'},'Due '+fmtDate(e.due_date)):null,
       st==='graded'&&entryPts(e)?h('span',{class:'small'},num(scoreOf(e.id))+' / '+entryPts(e)):null,
       h('span',{class:'chip '+st},STATUS[st])); })));
@@ -424,6 +450,7 @@ function queueSave(entryId, blockId, value){
   const key=entryId+'|'+blockId; const p=pending.get(key); if (p) clearTimeout(p.timer);
   const r=S.data.responses.find(x=>x.entry_id===entryId&&x.block_id===blockId);
   if (r) r.value=value; else S.data.responses.push({entry_id:entryId,block_id:blockId,value});
+  if (S.preview){ setSave('Student view: answers are not saved'); return; }
   setSave('Saving…');
   pending.set(key,{entryId,blockId,value,timer:setTimeout(()=>flushOne(key),900)});
 }
@@ -455,7 +482,7 @@ function entryView(){
   const d=S.data, e=d.entries.find(x=>x.id===S.entryId);
   if (!e) return h('div',{class:'sheet'},h('p',{},'That entry is no longer available.'));
   const st=statusOf(e.id), locked=(st==='submitted'||st==='graded'), s=sub(e.id), pts=entryPts(e);
-  saveEl=h('span',{class:'save','aria-live':'polite'}, locked?'':'Your work saves as you type');
+  saveEl=h('span',{class:'save','aria-live':'polite'}, locked?'':S.preview?'Student view: answers are not saved':'Your work saves as you type');
   const val=id=>{ const r=d.responses.find(x=>x.entry_id===e.id&&x.block_id===id); return r?r.value:null; };
   const grade=id=>d.grades.find(g=>g.entry_id===e.id&&g.block_id===id);
   const blocks=e.blocks.map(b=>{
@@ -477,16 +504,18 @@ function entryView(){
         locked?null:h('button',{class:'btn ghost sm',style:'margin-top:8px',onclick:()=>{ rows.push(cols.map(()=>'')); addRow(rows[rows.length-1],rows.length-1); queueSave(e.id,b.id,rows); }},'Add a row')]; }
     else if (b.type==='photo'){ const mine=d.photos.filter(p=>p.entry_id===e.id&&p.block_id===b.id);
       const input=h('input',{type:'file',accept:'image/*',capture:'environment',style:'display:none',onchange:async ev=>{ const f=ev.target.files[0]; if(!f) return;
-        await guard(async()=>{ setSave('Uploading photo…'); const data=await shrinkPhoto(f); const id=await api.rpc('student_add_photo',{p_code:S.code,p_entry:e.id,p_block:b.id,p_data:data});
+        await guard(async()=>{ setSave('Uploading photo…'); const data=await shrinkPhoto(f); let id;
+          if (S.preview){ id=uid(); previewPhotos[id]=data; } else id=await api.rpc('student_add_photo',{p_code:S.code,p_entry:e.id,p_block:b.id,p_data:data});
           d.photos.push({id,entry_id:e.id,block_id:b.id}); render(); }); }});
-      body=[h('div',{class:'thumbs'}, mine.map(p=>photoThumb(()=>api.rpc('student_get_photo',{p_code:S.code,p_photo:p.id}),
-          locked?null:()=>guard(async()=>{ await api.rpc('student_delete_photo',{p_code:S.code,p_photo:p.id}); d.photos=d.photos.filter(x=>x.id!==p.id); render(); })))),
+      body=[h('div',{class:'thumbs'}, mine.map(p=>photoThumb(()=>S.preview?Promise.resolve(previewPhotos[p.id]):api.rpc('student_get_photo',{p_code:S.code,p_photo:p.id}),
+          locked?null:()=>guard(async()=>{ if (!S.preview) await api.rpc('student_delete_photo',{p_code:S.code,p_photo:p.id}); d.photos=d.photos.filter(x=>x.id!==p.id); render(); })))),
         locked?(mine.length?null:h('p',{class:'muted'},'No photo was added.')):[input, mine.length<4?h('button',{class:'btn ghost',onclick:()=>input.click()},'Add a photo'):null,
           h('p',{class:'small muted',style:'margin-top:6px'},'Show your circuit only. No faces or names in the photo.')]]; }
     return h('div',{class:'q'}, h('div',{class:'prompt'}, h('span',{class:'p'},b.prompt), b.points?h('span',{class:'pts'}, g&&g.score!=null?num(g.score)+' / '+b.points+' pts':b.points+' pts'):null),
       body, g&&g.comment?h('div',{class:'fb'},h('strong',{},'Teacher comment: '),g.comment):null);
   });
   const turnIn=async()=>{ if(!confirm('Turn in this entry? You will not be able to change your answers unless your teacher reopens it.')) return;
+    if (S.preview){ d.submissions=d.submissions.filter(x=>x.entry_id!==e.id).concat([{entry_id:e.id,status:'submitted',feedback:''}]); render(); window.scrollTo(0,0); return; }
     await guard(async()=>{ await flushAll(); if (saveFail) throw new Error('Some answers have not saved yet. Check your connection, then turn in again.');
       await api.rpc('student_submit',{p_code:S.code,p_entry:e.id}); await reloadStudent(); render(); window.scrollTo(0,0); }); };
   return [ h('button',{class:'link',style:'margin-bottom:10px',onclick:async()=>{ await flushAll(); go('journal'); }},'Back to journal'),
@@ -521,7 +550,7 @@ const tStatus = (sid,eid) => { const s=tSub(sid,eid); if (s&&s.status!=='draft')
 function teacherUI(){
   const tabs=[['progress','Progress and grading'],['content','Lessons and projects'],['tguides','Study guides'],['course','Home page'],['students','Students'],['export','Export grades']];
   const v={progress:tProgress,grade:tGrade,content:tContent,edit:tEdit,tguides:tGuides,course:tCourse,students:tStudents,export:tExport}[S.view]||tProgress;
-  return shell((S.t.course.title||'Lab Journal')+' (teacher)', [h('button',{onclick:signOut},'Sign out')], tabs, v());
+  return shell((S.t.course.title||'Lab Journal')+' (teacher)', [h('button',{onclick:()=>startPreview()},'Student view'), h('button',{onclick:signOut},'Sign out')], tabs, v());
 }
 function sectionFilter(){
   const secs=[...new Set(S.t.students.map(s=>s.section))].sort(); if (secs.length<2) return null;
@@ -631,7 +660,8 @@ function tEdit(){
     h('h3',{style:'margin:16px 0 10px'},'Blocks, in the order students see them'),
     d.blocks.map(blockEl),
     h('div',{class:'row',style:'margin:12px 0 20px'}, h('span',{class:'muted'},'Add:'), Object.entries(BLOCKS).map(([k,l])=>h('button',{class:'btn ghost sm',onclick:()=>add(k)},l))),
-    h('div',{class:'row'}, h('button',{class:'btn',onclick:save},'Save entry'), h('span',{class:'spacer'}),
+    h('div',{class:'row'}, h('button',{class:'btn',onclick:save},'Save entry'),
+      h('button',{class:'btn ghost',onclick:()=>startPreview({draft:JSON.parse(JSON.stringify(d)),entryId:d.id,back:{view:'edit',tabOf:'content'}})},'Preview as student'), h('span',{class:'spacer'}),
       d._new?null:h('button',{class:'btn warn',onclick:()=>{ if(confirm('Delete this entry and every student answer and grade for it? This cannot be undone.')) guard(async()=>{ await api.remove('entries',{id:d.id}); await teacherLoad(); S.draft=null; go('content'); }); }},'Delete entry')) ];
 }
 function tGuides(){
