@@ -99,6 +99,7 @@ textarea.code{min-height:180px;white-space:pre;overflow:auto;tab-size:2;backgrou
 pre{background:#EEF3E2;border-left:4px solid var(--rule);padding:10px 12px;overflow:auto;margin:0 0 .8em}
 code{background:#E6EDD7;padding:1px 4px;border-radius:2px}
 pre code{background:none;padding:0}
+input[type=file]{max-width:100%}
 input:disabled,textarea:disabled,select:disabled{background:#EEF2E4;color:#33433A}
 
 .chip{display:inline-block;font-size:.8rem;font-weight:700;padding:1px 9px;border-radius:10px;border:1.5px solid currentColor;white-space:nowrap}
@@ -155,6 +156,7 @@ table.list th{font-size:.85rem;color:var(--muted)}
 .lightbox{position:fixed;inset:0;background:rgba(10,30,20,.88);display:flex;align-items:center;justify-content:center;z-index:50;cursor:zoom-out}
 .lightbox img{max-width:96vw;max-height:94vh}
 .codecard{display:none}
+.phone-only{display:none}
 @media print{
   body{background:#fff}
   .bar,main > *:not(.printable){display:none !important}
@@ -177,9 +179,20 @@ button,summary,a,label{touch-action:manipulation}
   .item{flex-wrap:wrap;gap:4px 10px}
   .item .t{flex-basis:calc(100% - 70px)}
   .item .kind{width:auto}
-  table.list,.dt{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch}
-  table.list th,table.list td{white-space:nowrap}
-  table.list td:first-child{white-space:normal;min-width:170px}
+  .dt{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .phone-only{display:block}
+  table.g thead th{max-width:110px}
+  /* list tables become one card per row, each value labeled with its column heading */
+  table.list,table.list tbody,table.list tr,table.list td{display:block;width:100%}
+  table.list thead{display:none}
+  table.list tr{border-bottom:1.5px solid var(--grid);padding:10px 0}
+  table.list td,table.list th{border:0;padding:3px 0;width:auto !important;overflow-wrap:anywhere}
+  table.list tr > th{display:block;padding-top:6px}
+  table.list td[data-l]{display:flex;gap:10px;align-items:baseline}
+  table.list td[data-l]::before{content:attr(data-l);flex:0 0 7em;font-size:.85rem;color:var(--muted)}
+  table.list td[data-l=""]::before{display:none}
+  table.list td:first-child{font-weight:700}
+  table.list td > select,table.list td > input[type=text]{flex:1;min-width:0}
   table.list .link{text-align:left}
   .dt td input{min-width:110px}
   .q .prompt{flex-wrap:wrap}
@@ -361,6 +374,12 @@ function render(){
   else if (S.mode==='teacher') ui = teacherUI();
   else ui = loginUI();
   $root.replaceChildren(...ui.flat(Infinity).filter(Boolean));
+  labelCells($root);
+}
+/* gives each cell of a list table its column heading, which the phone layout shows beside the value */
+function labelCells(scope){
+  for (const t of scope.querySelectorAll('table.list')){ const head=t.tHead && t.tHead.rows[0]; if (!head) continue;
+    for (const row of t.tBodies[0] ? t.tBodies[0].rows : []) [...row.cells].forEach((c,i)=>{ const hc=head.cells[i]; c.dataset.l = hc ? hc.textContent.trim() : ''; }); }
 }
 async function guard(fn){ try{ return await fn(); } catch(e){ S.err = explain(e); render(); window.scrollTo(0,0); } }
 
@@ -599,6 +618,7 @@ function tProgress(){
       h('button',{class:'btn ghost sm',onclick:()=>guard(async()=>{await teacherLoad();render();})},'Refresh')),
     waiting.length?h('div',{class:'note row'}, h('span',{}, waiting.length+(waiting.length===1?' entry is':' entries are')+' waiting to be graded.'), h('span',{class:'spacer'}),
       h('button',{class:'btn sm',onclick:()=>go('grade',{gS:waiting[0][0].id,gE:waiting[0][1].id,tabOf:'progress'})},'Grade the next one')):null,
+    h('p',{class:'small muted phone-only',style:'margin-bottom:6px'},'Swipe the table sideways to see every lesson.'),
     h('div',{class:'scroll'}, h('table',{class:'g'}, h('thead',{},h('tr',{},h('th',{},'Student'),ents.map(e=>h('th',{},e.title,h('div',{class:'muted'},entryPts(e)+' pts'))),h('th',{},'Total'))),
       h('tbody',{}, studs.map(s=>{ let got=0,of=0; return h('tr',{}, h('td',{},shown(s)), ents.map(e=>{ const st=tStatus(s.id,e.id), p=entryPts(e);
           if (st==='graded'){got+=tTotal(s.id,e.id);of+=p;}
