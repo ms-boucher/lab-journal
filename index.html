@@ -9,6 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,500..800&family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf@4.2.1/dist/jspdf.umd.min.js"></script>
+<script src="circuitlab.js"></script>
 <script>
 /* ======================================================================
    SETUP: paste your two Supabase values between the quotes.
@@ -190,7 +191,12 @@ function h(tag, attrs, ...kids){
 const $root = document.getElementById('root');
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g,()=>(Math.random()*16|0).toString(16)));
 const shortId = () => 'b' + Math.random().toString(36).slice(2,9);
-const isQ = b => b.type !== 'text';
+const isQ = b => b.type !== 'text' && b.type !== 'sim';
+const CLab = window.CircuitLab || null;
+/* Circuit Lab mounts: a simulation, or a circuit-building answer */
+function simBox(b, scope){ const host=h('div',{}); if (!CLab) return h('p',{class:'muted'},'The simulator did not load. Refresh the page.'); CLab.mountSim(host, b.sim||'sandbox', {scope}); return host; }
+function circuitBox(value, starter, onChange, readOnly){ const host=h('div',{}); if (!CLab) return h('p',{class:'muted'},'The simulator did not load. Refresh the page.');
+  CLab.mount(host,{value: value || CLab.starter(starter||'board'), onChange, readOnly, title: readOnly ? 'Circuit (read only)' : 'Your circuit'}); return host; }
 const entryPts = e => (e.blocks||[]).filter(isQ).reduce((s,b)=>s+(Number(b.points)||0),0);
 const fmtDate = d => d ? new Date(d+'T00:00').toLocaleDateString(undefined,{month:'short',day:'numeric'}) : 'None';
 const num = n => (Math.round(Number(n)*100)/100).toString();
@@ -365,9 +371,11 @@ function courseHome(c, editable){
 function studentUI(){
   const d=S.data, me=d.student;
   const who=[ h('span',{}, me.label + (me.section?' ('+me.section+')':'')), h('button',{onclick:signOut},'Sign out') ];
-  const tabs=[['home','Home'],['journal','Journal'],['guides','Study guides'],['grades','My progress']];
+  const tabs=[['home','Home'],['journal','Journal'],['lab','Circuit Lab'],['guides','Study guides'],['grades','My progress']];
   let body;
-  if (S.view==='journal') body = journalList();
+  if (S.view==='lab') body = [ h('div',{class:'row',style:'margin-bottom:8px'}, h('h2',{},'Circuit Lab'), h('span',{class:'spacer'}), h('a',{href:'lab.html',target:'_blank'},'Simulations for every lesson')),
+    h('p',{class:'muted'},'A practice workbench. It saves on this device only, so build graded circuits inside your journal entries.'), simBox({sim:'sandbox'}, 'lab_'+(S.code||'')) ];
+  else if (S.view==='journal') body = journalList();
   else if (S.view==='entry') body = entryView();
   else if (S.view==='guides') body = guidesView(d.guides, d.course.title, async g=>{ const f = await api.rpc('student_guide_file',{p_code:S.code,p_guide:g.id}); if (f) download(dataUrlToBlob(f.data), f.name||'study-guide'); });
   else if (S.view==='grades') body = progressView();
@@ -452,10 +460,12 @@ function entryView(){
   const grade=id=>d.grades.find(g=>g.entry_id===e.id&&g.block_id===id);
   const blocks=e.blocks.map(b=>{
     if (b.type==='text') return h('div',{class:'q'}, md(b.body));
+    if (b.type==='sim') return h('div',{class:'q'}, b.prompt?h('div',{class:'prompt'},h('span',{class:'p'},b.prompt)):null, simBox(b, (S.code||'')+'_'+e.id+'_'+b.id));
     const g=grade(b.id); let body;
     if (b.type==='short') body=h('textarea',{disabled:locked,value:val(b.id)||'','aria-label':b.prompt,oninput:ev=>queueSave(e.id,b.id,ev.target.value)});
     else if (b.type==='code') body=h('textarea',{class:'code',spellcheck:'false',disabled:locked,value:val(b.id)||'','aria-label':b.prompt,placeholder:'// paste or type your code',oninput:ev=>queueSave(e.id,b.id,ev.target.value),
       onkeydown:ev=>{ if(ev.key==='Tab'&&!ev.shiftKey){ ev.preventDefault(); const t=ev.target,a=t.selectionStart; t.setRangeText('  ',a,t.selectionEnd,'end'); queueSave(e.id,b.id,t.value);} }});
+    else if (b.type==='circuit') body=[circuitBox(val(b.id), b.starter, v=>queueSave(e.id,b.id,v), locked), locked?null:h('p',{class:'small muted',style:'margin-top:6px'},'Your circuit and code save automatically.')];
     else if (b.type==='mc') body=h('div',{role:'radiogroup','aria-label':b.prompt}, (b.options||[]).map((o,i)=>h('label',{class:'opt'},
       h('input',{type:'radio',name:'mc-'+b.id,disabled:locked,checked:val(b.id)===i,onchange:()=>queueSave(e.id,b.id,i)}), h('span',{},o))));
     else if (b.type==='table'){ let rows=val(b.id); const cols=b.columns||['Value'];
@@ -546,6 +556,7 @@ function tGrade(){
     const qs=e.blocks.filter(isQ).map(b=>{ const r=resp.find(x=>x.block_id===b.id), g=grades.find(x=>x.block_id===b.id); let ans;
       if (b.type==='mc'){ ans=h('div',{},(b.options||[]).map((o,i)=>h('div',{}, (r&&r.value===i?'● ':'○ ')+o+(i===b.answer?'  (correct)':'')))); }
       else if (b.type==='table'){ const rows=Array.isArray(r&&r.value)?r.value:[]; ans=rows.length?h('table',{class:'dt'},h('thead',{},h('tr',{},(b.columns||[]).map(c=>h('th',{},c)))),h('tbody',{},rows.map(row=>h('tr',{},row.map(c=>h('td',{style:'padding:6px 8px'},c)))))):h('p',{class:'muted'},'No data entered.'); }
+      else if (b.type==='circuit'){ ans = r&&r.value ? circuitBox(r.value, null, null, true) : h('p',{class:'muted'},'No circuit built.'); }
       else if (b.type==='photo'){ const mine=photos.filter(p=>p.block_id===b.id); ans=mine.length?h('div',{class:'thumbs'},mine.map(p=>photoThumb(async()=>{ const d=await api.list('photos',{columns:'data',eq:{id:p.id}}); return d[0]&&d[0].data; }))):h('p',{class:'muted'},'No photo added.'); }
       else ans = r&&r.value ? h(b.type==='code'?'pre':'div',{class:b.type==='code'?null:'answer'},String(r.value)) : h('p',{class:'muted'},'No answer.');
       const sc=h('input',{type:'number',class:'score',min:'0',max:String(b.points||0),step:'0.5',value:g&&g.score!=null?g.score:'','aria-label':'Score for: '+b.prompt});
@@ -583,23 +594,28 @@ function tContent(){
 }
 async function moveEntry(i,dir){ await guard(async()=>{ const list=S.t.entries.slice(); const [x]=list.splice(i,1); list.splice(i+dir,0,x);
   await Promise.all(list.map((e,n)=>e.position===n?null:api.update('entries',{id:e.id},{position:n}))); await teacherLoad(); render(); }); }
-const BLOCKS = {text:'Reading or instructions',short:'Written response',mc:'Multiple choice',code:'Code',table:'Data table',photo:'Photo of build'};
+const BLOCKS = {text:'Reading or instructions',short:'Written response',mc:'Multiple choice',code:'Code',table:'Data table',photo:'Photo of build',sim:'Simulation (not graded)',circuit:'Build a circuit (graded)'};
 function tEdit(){
   if (!S.draft){ const src=S.t.entries.find(x=>x.id===S.editId);
     S.draft = src ? JSON.parse(JSON.stringify(src)) : {id:uid(),unit:(S.t.entries.slice(-1)[0]||{}).unit||'',kind:'lesson',title:'',position:S.t.entries.length,published:false,due_date:null,blocks:[],_new:true}; }
   const d=S.draft; const set=(k,f)=>ev=>{ d[k]=f?f(ev.target):ev.target.value; };
   const blockEl=(b,i)=>{ const up=(k,f)=>ev=>{ b[k]=f?f(ev.target.value):ev.target.value; }; let fields;
+    const simOpts=(cur,withBlank)=>[...(withBlank?[['blank','Empty workspace'],['board','Board and breadboard only']]:[]),...Object.values(CLab?CLab.SIMS:{}).filter(x=>withBlank?x.kind==='circuit':true).map(x=>[x.id,x.title])].map(([v,l])=>h('option',{value:v,selected:v===cur},l));
     if (b.type==='text') fields=h('label',{class:'f'},'Text (use # for headings, - for bullets, **bold**, ``` for code)',h('textarea',{value:b.body||'',style:'min-height:150px',oninput:up('body')}));
+    else if (b.type==='sim') fields=[h('label',{class:'f'},'Simulation',h('select',{onchange:ev=>{b.sim=ev.target.value;}},simOpts(b.sim,false))),
+      h('label',{class:'f'},'Heading above it (optional)',h('input',{type:'text',value:b.prompt||'',oninput:up('prompt')})),
+      h('p',{class:'small muted'},'Not graded. Students can try it as often as they like; their changes stay on their own device. ',h('a',{href:'lab.html#lab',target:'_blank'},'Preview all simulations'))];
     else { fields=[h('label',{class:'f'},'Question or instruction',h('textarea',{value:b.prompt||'',style:'min-height:60px',oninput:up('prompt')})),
         h('label',{class:'f',style:'max-width:140px'},'Points',h('input',{type:'number',min:'0',step:'0.5',value:b.points==null?'':b.points,oninput:up('points',v=>v===''?0:Number(v))}))];
       if (b.type==='mc'){ const sel=h('select',{onchange:ev=>{b.answer=Number(ev.target.value);}}); const fill=()=>{ sel.replaceChildren(...(b.options||[]).map((o,n)=>h('option',{value:String(n)},(n+1)+'. '+o))); if((b.answer||0)>=(b.options||[]).length) b.answer=0; sel.value=String(b.answer||0); };
         fields.push(h('label',{class:'f'},'Choices, one per line',h('textarea',{value:(b.options||[]).join('\n'),style:'min-height:100px',oninput:ev=>{ b.options=ev.target.value.split('\n').map(x=>x.trim()).filter(Boolean); fill(); }})), h('label',{class:'f'},'Correct choice (graded automatically, never shown to students)',sel)); fill(); }
+      if (b.type==='circuit') fields.push(h('label',{class:'f'},'Students start from',h('select',{onchange:ev=>{b.starter=ev.target.value;}},simOpts(b.starter||'board',true))));
       if (b.type==='table') fields.push(h('label',{class:'f'},'Column headings, separated by commas',h('input',{type:'text',value:(b.columns||[]).join(', '),oninput:ev=>{ b.columns=ev.target.value.split(',').map(x=>x.trim()).filter(Boolean); }})),
         h('label',{class:'f',style:'max-width:140px'},'Starting rows',h('input',{type:'number',min:'1',max:'30',value:b.rows||3,oninput:up('rows',v=>Number(v)||3)}))); }
     const mv=dir=>{ d.blocks.splice(i,1); d.blocks.splice(i+dir,0,b); render(); };
     return h('div',{class:'blk'}, h('div',{class:'blk-h'}, h('b',{},BLOCKS[b.type]), h('button',{class:'btn ghost sm',disabled:i===0,'aria-label':'Move block up',onclick:()=>mv(-1)},'↑'), h('button',{class:'btn ghost sm',disabled:i===d.blocks.length-1,'aria-label':'Move block down',onclick:()=>mv(1)},'↓'),
       h('button',{class:'btn warn sm',onclick:()=>{ if(confirm('Remove this block? Answers students already gave to it will no longer show.')){ d.blocks.splice(i,1); render(); } }},'Remove')), fields); };
-  const add=type=>{ const b={id:shortId(),type}; if(type==='text') b.body=''; else { b.prompt=''; b.points=type==='mc'?1:2; } if(type==='mc'){b.options=[];b.answer=0;} if(type==='table'){b.columns=['Trial','Measurement'];b.rows=3;} d.blocks.push(b); render(); };
+  const add=type=>{ const b={id:shortId(),type}; if(type==='sim'){ b.sim='sandbox'; d.blocks.push(b); render(); return; } if(type==='circuit') b.starter='board'; if(type==='text') b.body=''; else { b.prompt=''; b.points=type==='mc'?1:2; } if(type==='mc'){b.options=[];b.answer=0;} if(type==='table'){b.columns=['Trial','Measurement'];b.rows=3;} d.blocks.push(b); render(); };
   const save=async()=>guard(async()=>{ if(!d.title.trim()) throw new Error('Give this entry a title before saving.');
     for (const b of d.blocks){ if (b.type==='mc' && (b.options||[]).length<2) throw new Error('Each multiple choice question needs at least two choices.'); if (isQ(b) && !String(b.prompt||'').trim()) throw new Error('Each question needs its question text.'); }
     const row={id:d.id,unit:d.unit.trim(),kind:d.kind,title:d.title.trim(),position:d.position,published:!!d.published,due_date:d.due_date||null,blocks:d.blocks,updated_at:new Date().toISOString()};

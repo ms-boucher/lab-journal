@@ -209,7 +209,7 @@ language plpgsql security definer set search_path = public as $$
 declare sid uuid := public._student(p_code);
         blk jsonb := public._block(p_entry, p_block);
 begin
-  if blk is null or blk->>'type' not in ('short','mc','code','table') then
+  if blk is null or blk->>'type' not in ('short','mc','code','table','circuit') then
     raise exception 'UNKNOWN_QUESTION';
   end if;
   if not public._is_open(sid, p_entry) then
@@ -251,7 +251,7 @@ begin
 
   -- if every question is multiple choice, the entry is fully graded right away
   select not exists (select 1 from jsonb_array_elements(ent.blocks) b
-                      where b->>'type' in ('short','code','table','photo'))
+                      where b->>'type' in ('short','code','table','photo','circuit'))
          and exists (select 1 from jsonb_array_elements(ent.blocks) b where b->>'type' = 'mc')
     into all_auto;
   new_status := case when all_auto then 'graded' else 'submitted' end;

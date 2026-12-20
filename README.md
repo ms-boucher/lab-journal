@@ -76,3 +76,11 @@ The Canvas file is read in your browser and is never uploaded to the journal.
   over long breaks or restore the project from the Supabase dashboard.
 - Back up: **Export grades > Download all grades for my records**, and Supabase
   has its own database backups under **Database > Backups**.
+
+## Circuit Lab (simulations and circuit building)
+
+- `circuitlab.js` is the simulator: a breadboard and schematic builder with a live circuit simulation and a beginner Arduino sketch runner. It is built from the four files in `src/` by `./build.sh`; edit those, not `circuitlab.js`.
+- `lab.html` lists a simulation for every lesson, plus an open workbench. It needs no sign-in.
+- In the journal, two new block types: **Simulation (not graded)** and **Build a circuit (graded)**. Students also get a **Circuit Lab** tab.
+- Saving "Build a circuit" answers needs a one-time database update: paste `circuit-lab.sql` into Supabase > SQL Editor and press Run. New installs get it from `schema.sql`.
+- The simulator is a teaching tool. Its sketch runner handles the beginner subset of Arduino code used in the lessons; real hardware is still the final test.
